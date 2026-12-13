@@ -1,0 +1,323 @@
+"""The original theta Mellin integral has no convergence region.
+
+Ithon -> SVG -> FFmpeg, following theta/mellin-scaling. The graph is theta
+itself on logarithmic axes, never an area estimate for the Mellin integral.
+Source: Borcherds lecture 8, 12:41-15:18; repairs discussed at 15:18-17:57.
+"""
+
+from argparse import ArgumentParser
+from builtins import ValueError, max, min, round
+from html import escape
+from math import cos, exp, log10, pi, radians, sin, sqrt
+from os import environ
+from pathlib import Path
+from subprocess import run
+
+
+SECONDS ∈ int ← 27
+HERE ∈ str ← str(Path(__file__).resolve().parent)
+BACKGROUND ∈ str ← "#11131A"
+PAPER ∈ str ← "#F3EBDD"
+MUTED ∈ str ← "#A8ABB4"
+GRID ∈ str ← "#343946"
+PI ∈ float ← float(pi)
+
+
+# Same Wegert HCL palette and dark canvas as theta/mellin-scaling, from
+# isomorphisms/wegert@6452974f7fdb63a933c849d068d10f2d87fbefe5.
+# Colors identify mathematical roles, not the phase of this real function.
+def srgb_component(linear_value ∈ float) → float:
+    value ∈ float ← max(linear_value, 0.0)
+    if value <= 0.0031308:
+        return 12.92 * value
+    return 1.055 * value ** (1.0 / 2.4) - 0.055
+
+
+def wegert_hcl_hex(hue_degrees ∈ float) → str:
+    hue ∈ float ← radians(hue_degrees)
+    cosine ∈ float ← cos(hue)
+    sine ∈ float ← sin(hue)
+    u_star ∈ float ← 45.0 * cosine
+    v_star ∈ float ← 45.0 * sine
+    y ∈ float ← ((68.0 + 16.0) / 116.0) ** 3.0
+    u_prime ∈ float ← u_star / (13.0 * 68.0) + 0.19783982482140777
+    v_prime ∈ float ← v_star / (13.0 * 68.0) + 0.46833630293240974
+    x ∈ float ← (9.0 * y * u_prime) / (4.0 * v_prime)
+    z ∈ float ← y * (12.0 - 3.0 * u_prime - 20.0 * v_prime) / (4.0 * v_prime)
+    channels ∈ list[float] ← [
+        srgb_component(3.2404542 * x - 1.5371385 * y - 0.4985314 * z),
+        srgb_component(-0.9692660 * x + 1.8760108 * y + 0.0415560 * z),
+        srgb_component(0.0556434 * x - 0.2040259 * y + 1.0572252 * z),
+    ]
+    result ∈ str ← "#"
+    for channel in channels:
+        clipped ∈ float ← min(max(channel, 0.0), 1.0)
+        integer ∈ int ← round(255.0 * clipped)
+        result ← result + str('{0:02X}'.format(integer))
+    return result
+
+
+GOLD ∈ str ← wegert_hcl_hex(60.0)
+GREEN ∈ str ← wegert_hcl_hex(120.0)
+ACTIVE ∈ str ← wegert_hcl_hex(210.0)
+VIOLET ∈ str ← wegert_hcl_hex(300.0)
+
+
+def theta(x ∈ float) → float:
+    # After reciprocal reduction t>=1; omitted n>=9 terms are <1e-109.
+    # The independent verifier sums the original integer Gaussian series.
+    if x <= 0.0:
+        raise ValueError("theta requires x > 0")
+    t ∈ float ← x if x >= 1.0 else 1.0 / x
+    total ∈ float ← 1.0
+    for n in range(1, 9):
+        term ∈ float ← exp(-PI * n * n * t)
+        total ← total + 2.0 * term
+    root ∈ float ← sqrt(x)
+    return total if x >= 1.0 else total / root
+
+
+def graph_x(x ∈ float) → float:
+    logarithm ∈ float ← log10(x)
+    return 140.0 + (logarithm + 2.0) * 200.0
+
+
+def graph_y(y ∈ float) → float:
+    logarithm ∈ float ← log10(y)
+    return 850.0 - (logarithm + 0.15) * 440.0 / 1.3
+
+
+def sigma_x(sigma ∈ float) → float:
+    return 140.0 + (sigma + 2.0) * 160.0
+
+
+def ease(value ∈ float) → float:
+    clipped ∈ float ← min(max(value, 0.0), 1.0)
+    return clipped * clipped * (3.0 - 2.0 * clipped)
+
+
+def text(x ∈ float, y ∈ float, content ∈ str, size ∈ float,
+         color ∈ str = PAPER, anchor ∈ str = "middle",
+         weight ∈ str = "normal") → str:
+    safe ∈ str ← escape(content)
+    return (str('<text x="{0:.1f}" y="{1:.1f}" text-anchor="{2}" font-family="DejaVu Sans, sans-serif" font-size="{3}" font-weight="{4}" fill="{5}">{6}</text>'.format(x, y, anchor, size, weight, color, safe)))
+
+
+def math_text(x ∈ float, y ∈ float, markup ∈ str, size ∈ float,
+              color ∈ str = PAPER, anchor ∈ str = "middle") → str:
+    return (str('<text x="{0:.1f}" y="{1:.1f}" text-anchor="{2}" font-family="DejaVu Serif, serif" font-size="{3}" fill="{4}">{5}</text>'.format(x, y, anchor, size, color, markup)))
+
+
+def power(exponent ∈ str) → str:
+    return str('<tspan baseline-shift="super" font-size="65%">{0}</tspan>'.format(exponent))
+
+
+def line(x1 ∈ float, y1 ∈ float, x2 ∈ float, y2 ∈ float,
+         color ∈ str, width ∈ float = 3.0, dash ∈ str = "") → str:
+    return (str('<line x1="{0:.1f}" y1="{1:.1f}" x2="{2:.1f}" y2="{3:.1f}" stroke="{4}" stroke-width="{5}" stroke-dasharray="{6}"/>'.format(x1, y1, x2, y2, color, width, dash)))
+
+
+def plotted_path(kind ∈ str) → str:
+    result ∈ list[str] ← []
+    for index in range(241):
+        u ∈ float ← -2.0 + index / 60.0
+        x ∈ float ← 10.0 ** u
+        y ∈ float ← theta(x)
+        if kind == "zero":
+            x ← 10.0 ** (-2.0 + index / 120.0)
+            y ← x ** -0.5
+        if kind == "infinity":
+            x ← 10.0 ** (index / 120.0)
+            y ← 1.0
+        command ∈ str ← "M" if index == 0 else "L"
+        result.append(str('{0}{1:.2f},{2:.2f}'.format(command, graph_x(x), graph_y(y))))
+    joined ∈ str ← " ".join(result)
+    return joined
+
+
+def theta_plot(second ∈ float) → str:
+    parts ∈ list[str] ← [
+        text(140, 376, 'θ(ix) · logarithmic scale', 25, MUTED, 'start', 'normal'),
+        '<rect x="140" y="410" width="800" height="440" fill="#171B24" '
+        'stroke="#343946" stroke-width="3"/>',
+    ]
+    xticks ∈ list[float] ← [0.01, 0.1, 1.0, 10.0, 100.0]
+    xlabels ∈ list[str] ← ["0.01", "0.1", "1", "10", "100"]
+    for index in range(5):
+        px ∈ float ← graph_x(xticks[index])
+        parts.append(line(px, 410, px, 850, GRID, 2.0, ''))
+        parts.append(text(px, 894, xlabels[index], 25, MUTED, 'middle', 'normal'))
+    for tick in [1.0, 2.0, 5.0, 10.0]:
+        py ∈ float ← graph_y(tick)
+        parts.append(line(140, py, 940, py, GRID, 2.0, ''))
+        parts.append(text(122, py + 8.0, str('{0:g}'.format(tick)), 24, MUTED, 'end', 'normal'))
+    parts.append(text(540, 944, 'x · logarithmic scale', 25, MUTED, 'middle', 'normal'))
+    # Guides are drawn on top of the function as dashed, thinner strokes, so
+    # both real theta and its asymptote remain visible where they nearly meet.
+    parts.append(str('<path id="theta-curve" d="{0}" fill="none" stroke="{1}" stroke-width="9"/>'.format(plotted_path('theta'), ACTIVE)))
+    if second >= 3.0:
+        parts.append(str('<path id="asymptote-infinity" d="{0}" fill="none" stroke="{1}" stroke-width="4" stroke-dasharray="14 14"/>'.format(plotted_path('infinity'), GOLD)))
+        parts.append(text(825, 726, '1', 38, GOLD, 'middle', 'normal'))
+    if second >= 7.0:
+        parts.append(str('<path id="asymptote-zero" d="{0}" fill="none" stroke="{1}" stroke-width="4" stroke-dasharray="14 14"/>'.format(plotted_path('zero'), VIOLET)))
+        parts.append(math_text(330, 477, 'x' + power('−1/2'), 38, VIOLET, 'middle'))
+    if second >= 3.0 and second < 6.5:
+        cursor_x ∈ float ← 10.0 ** (2.0 * ease((second - 3.0) / 3.5))
+        parts.append(str('<circle cx="{0:.2f}" cy="{1:.2f}" r="11" fill="{2}" stroke="{3}" stroke-width="3"/>'.format(graph_x(cursor_x), graph_y(theta(cursor_x)), ACTIVE, PAPER)))
+    if second >= 7.0 and second < 10.5:
+        cursor_x ∈ float ← 10.0 ** (-2.0 * ease((second - 7.0) / 3.5))
+        parts.append(str('<circle cx="{0:.2f}" cy="{1:.2f}" r="11" fill="{2}" stroke="{3}" stroke-width="3"/>'.format(graph_x(cursor_x), graph_y(theta(cursor_x)), ACTIVE, PAPER)))
+    joined ∈ str ← "".join(parts)
+    return joined
+
+
+def sigma_axis(y ∈ float) → str:
+    parts ∈ list[str] ← [line(140, y, 940, y, GRID, 3.0, '')]
+    for tick in [0.0, 1.0]:
+        px ∈ float ← sigma_x(tick)
+        parts.append(line(px, y - 25.0, px, y + 25.0, GRID, 2.0, ''))
+        parts.append(text(px, y + 61.0, str('{0:g}'.format(tick)), 29, MUTED, 'middle', 'normal'))
+    parts.append(text(940, y + 61.0, 'Re(s)', 27, MUTED, 'end', 'normal'))
+    joined ∈ str ← "".join(parts)
+    return joined
+
+
+def convergence_ray(kind ∈ str, y ∈ float) → str:
+    color ∈ str ← GOLD if kind == "infinity" else VIOLET
+    bound ∈ float ← sigma_x(0.0) if kind == "infinity" else sigma_x(1.0)
+    left ∈ float ← 140.0 if kind == "infinity" else bound
+    right ∈ float ← bound if kind == "infinity" else 940.0
+    arrow_x ∈ float ← left if kind == "infinity" else right
+    inside_x ∈ float ← arrow_x + 17.0 if kind == "infinity" else arrow_x - 17.0
+    return (
+        str('<rect id="{0}-range" x="{1:.1f}" y="{2:.1f}" width="{3:.1f}" height="40" fill="{4}" fill-opacity="0.38"/>'.format(kind, left, y - 20.0, right - left, color))
+        + line(left, y, right, y, color, 6.0, '')
+        + line(arrow_x, y, inside_x, y - 12.0, color, 5.0, '')
+        + line(arrow_x, y, inside_x, y + 12.0, color, 5.0, '')
+        + str('<circle id="{0}-open" cx="{1:.1f}" cy="{2:.1f}" r="10" fill="{3}" stroke="{4}" stroke-width="5"/>'.format(kind, bound, y, BACKGROUND, color))
+    )
+
+
+def original_frame(second ∈ float) → str:
+    parts ∈ list[str] ← [
+        text(540, 94, 'Where can it converge?', 49, PAPER, 'middle', 'bold'),
+        text(540, 154, 'ORIGINAL INTEGRAL · zero mode retained', 27, MUTED, 'middle', 'normal'),
+        math_text(540, 246, '½ ∫₀' + power('∞') + ' θ(ix) x' + power('s/2−1') + ' dx', 57, PAPER, 'middle'),
+        math_text(540, 313, 'θ(ix) = 1 + 2 ∑' + '<tspan baseline-shift="sub" font-size="65%">n≥1</tspan> ' + 'e' + power('−πn²x'), 35, ACTIVE, 'middle'),
+        theta_plot(second),
+    ]
+    caption ∈ str ← "Keep the constant term 1."
+    if second >= 3.0:
+        caption ← "At infinity, θ(ix) tends to 1."
+    if second >= 7.0:
+        caption ← "Near zero, θ(ix) grows like 1/√x."
+    if second >= 11.0:
+        caption ← "Both endpoints must converge."
+    parts.append(text(540, 1009, caption, 33, PAPER, 'middle', 'normal'))
+    if second >= 3.0:
+        parts.append(text(140, 1091, 'At ∞', 32, GOLD, 'start', 'normal'))
+        parts.append(math_text(490, 1091, 'x' + power('s/2−1'), 41, PAPER, 'middle'))
+        parts.append(text(940, 1091, 'Re(s) < 0', 34, GOLD, 'end', 'bold'))
+        parts.append(sigma_axis(1160.0))
+        parts.append(convergence_ray("infinity", 1160.0))
+    if second >= 7.0:
+        parts.append(text(140, 1291, 'At 0', 32, VIOLET, 'start', 'normal'))
+        parts.append(math_text(490, 1291, 'x' + power('(s−1)/2−1'), 41, PAPER, 'middle'))
+        parts.append(text(940, 1291, 'Re(s) > 1', 34, VIOLET, 'end', 'bold'))
+        parts.append(sigma_axis(1360.0))
+        parts.append(convergence_ray("zero", 1360.0))
+    if second >= 11.0:
+        parts.append(text(140, 1474, 'Common region', 29, MUTED, 'start', 'normal'))
+        parts.append(sigma_axis(1530.0))
+        parts.append(text(540, 1513, '∅', 42, PAPER, 'middle', 'normal'))
+        # The regions stay aligned. The connector guides end on an empty row.
+        parts.append(line(460, 1400, 460, 1500, GRID, 2.0, '7 9'))
+        parts.append(line(620, 1400, 620, 1500, GRID, 2.0, '7 9'))
+    if second >= 14.0:
+        parts.append(text(540, 1682, 'No value of s works.', 48, PAPER, 'middle', 'bold'))
+        parts.append(text(540, 1750, 'The original integral converges nowhere.', 31, MUTED, 'middle', 'normal'))
+    elif second >= 3.0:
+        parts.append(text(540, 1720, 'Open endpoints: equality also diverges.', 28, MUTED, 'middle', 'normal'))
+    joined ∈ str ← "".join(parts)
+    return joined
+
+
+def coda_frame() → str:
+    parts ∈ list[str] ← [
+        text(540, 105, 'Subtraction changes the integral', 45, PAPER, 'middle', 'bold'),
+        '<rect x="110" y="292" width="860" height="302" rx="18" fill="#171B24"/>',
+        text(150, 354, 'ORIGINAL INTEGRAL', 28, MUTED, 'start', 'normal'),
+        math_text(540, 452, '½ ∫₀' + power('∞') + ' θ(ix) x' + power('s/2−1') + ' dx', 51, PAPER, 'middle'),
+        text(540, 535, 'No convergence region', 36, PAPER, 'middle', 'bold'),
+        '<rect x="110" y="656" width="860" height="351" rx="18" fill="#171B24"/>',
+        text(150, 724, 'ZERO MODE SUBTRACTED', 28, ACTIVE, 'start', 'normal'),
+        math_text(540, 825, '½ ∫₀' + power('∞') + ' (θ(ix) − 1) x' + power('s/2−1') + ' dx', 43, ACTIVE, 'middle'),
+        text(540, 926, 'Converges for Re(s) > 1', 37, ACTIVE, 'middle', 'bold'),
+        '<rect x="110" y="1069" width="860" height="432" rx="18" fill="#171B24"/>',
+        text(150, 1137, 'ENDPOINT REGULARIZATION', 28, VIOLET, 'start', 'normal'),
+        text(540, 1262, 'Regularized value', 44, VIOLET, 'middle', 'bold'),
+        text(540, 1372, 'Meromorphic · poles at 0 and 1', 34, PAPER, 'middle', 'normal'),
+        text(540, 1638, 'The original integral remains divergent.', 32, PAPER, 'middle', 'normal'),
+    ]
+    joined ∈ str ← "".join(parts)
+    return joined
+
+
+def frame_svg(frame_index ∈ int, fps ∈ int, preview ∈ bool) → str:
+    second ∈ float ← frame_index / fps
+    width ∈ int ← 540 if preview else 1080
+    height ∈ int ← 960 if preview else 1920
+    body ∈ str ← original_frame(second) if second < 19.0 else coda_frame()
+    credit ∈ str ← "Borcherds · Theta functions · 12:41–15:18"
+    if second >= 19.0:
+        credit ← "Borcherds · Theta functions · 15:18–17:57"
+    return (
+        str('<svg xmlns="http://www.w3.org/2000/svg" width="{0}" height="{1}" viewBox="0 0 1080 1920"><rect width="1080" height="1920" fill="{2}"/>'.format(width, height, BACKGROUND))
+        + body + text(540, 1842, credit, 25, MUTED, 'middle', 'normal') + '</svg>'
+    )
+
+
+def main() → None:
+    parser ∈ object ← ArgumentParser(description="Render the theta empty-convergence Short")
+    parser.add_argument("--preview", action="store_true", help="540x960, 15 fps")
+    parser.add_argument("--frames", default="", help="write SVG sequence only to this directory")
+    parser.add_argument("--frame", type=int, default=-1, help="write one frame; requires --output")
+    parser.add_argument("--output", default="", help="MP4 path, or SVG path with --frame")
+    args ∈ object ← parser.parse_args()
+    requested_preview ∈ bool ← args.preview
+    configured_preview ∈ str ← environ.get("SHORTS_PREVIEW", "")
+    preview ∈ bool ← requested_preview or configured_preview == "1"
+    fps ∈ int ← 15 if preview else 30
+    frame_index ∈ int ← args.frame
+    output ∈ str ← args.output
+    supplied_frames ∈ str ← args.frames
+    if frame_index >= 0:
+        if output == "" or frame_index >= fps * SECONDS or supplied_frames != "":
+            parser.error("--frame requires --output, a frame within the film, and no --frames")
+        Path(output).parent.mkdir(parents=True, exist_ok=True)
+        Path(output).write_text(frame_svg(frame_index, fps, preview), encoding="utf-8")
+        print(output)
+        return
+    suffix ∈ str ← "-preview" if preview else ""
+    frames ∈ str ← supplied_frames if supplied_frames != "" else HERE + "/media/frames" + suffix
+    Path(frames).mkdir(parents=True, exist_ok=True)
+    for index in range(fps * SECONDS):
+        Path(frames + str('/frame-{0:04d}.svg'.format(index))).write_text(frame_svg(index, fps, preview), encoding="utf-8")
+    if supplied_frames != "":
+        print(frames)
+        return
+    if output == "":
+        output ← HERE + "/media/theta-empty-convergence" + suffix + ".mp4"
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    command ∈ list[str] ← [
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-framerate", str(fps),
+        "-i", frames + "/frame-%04d.svg", "-frames:v", str(fps * SECONDS),
+        "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart", output,
+    ]
+    run(command, check=True)
+    print(output)
+
+
+if __name__ == "__main__":
+    main()

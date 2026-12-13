@@ -1,0 +1,104 @@
+name: Theta empty convergence
+
+on:
+  push:
+    paths:
+      - .github/workflows/theta-empty-convergence.yml
+      - theta/empty-convergence/**
+  pull_request:
+    paths:
+      - .github/workflows/theta-empty-convergence.yml
+      - theta/empty-convergence/**
+
+permissions:
+  contents: read
+
+jobs:
+  render-and-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Check out the exact submitted source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Check out checked Ithon
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: dilapidated-shed/ithon
+          ref: 74ab6d6044b07b76a910978437a34a6b5ac6acda
+          path: _ithon
+          persist-credentials: false
+      - name: Check out the existing Grease runtime pin
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: dilapidated-shed/grease
+          ref: e963958976eaa80a2517bae3fd34b0e5115ffcbe
+          path: .grease
+          submodules: recursive
+          persist-credentials: false
+      # This is the existing youtube-smoke bootstrap, limited to dependencies
+      # needed here. The host shell bootstraps Grease; it does not render the
+      # scene or replace the checked Ithon entrypoint.
+      - name: Install Grease build and SVG media dependencies
+        shell: sh
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends build-essential libreadline-dev ffmpeg fonts-dejavu-core curl xz-utils
+      - name: Build Python 2 for the pinned Grease implementation
+        shell: sh
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/Python-2.7.18.tar.xz" https://www.python.org/ftp/python/2.7.18/Python-2.7.18.tar.xz
+          printf '%s  %s\n' b62c0e7937551d0cc02b8fd5cb0f544f9405bafc9a54d3808ed4594812edef43 "$RUNNER_TEMP/Python-2.7.18.tar.xz" | sha256sum --check -
+          tar -xJf "$RUNNER_TEMP/Python-2.7.18.tar.xz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/Python-2.7.18"
+          ./configure --prefix="$RUNNER_TEMP/python2" --without-ensurepip
+          make -j2
+          make install
+          printf '%s\n' "$RUNNER_TEMP/python2/bin" "$GITHUB_WORKSPACE/_ithon" >> "$GITHUB_PATH"
+      - name: Build the pinned Grease dev runtime
+        working-directory: .grease/source
+        shell: sh
+        run: |
+          test "$(git rev-parse HEAD)" = e9a54ad727d89cd593d0bfe56136046808ea81d2
+          build/py.sh minimal
+      - name: Record runtime revisions
+        shell: sh
+        run: |
+          git rev-parse HEAD > "$RUNNER_TEMP/theta-empty-source-revisions.txt"
+          git -C .grease rev-parse HEAD >> "$RUNNER_TEMP/theta-empty-source-revisions.txt"
+          git -C .grease/source rev-parse HEAD >> "$RUNNER_TEMP/theta-empty-source-revisions.txt"
+          git -C _ithon rev-parse HEAD >> "$RUNNER_TEMP/theta-empty-source-revisions.txt"
+          .grease/source/bin/ysh --version > "$RUNNER_TEMP/theta-empty-grease-version.txt"
+          ffmpeg -version > "$RUNNER_TEMP/theta-empty-ffmpeg-version.txt"
+      - name: Render through Grease and checked Ithon
+        env:
+          ITHON_CHECK_RECEIPT: ${{ runner.temp }}/theta-empty-checked.jsonl
+        shell: sh
+        run: .grease/source/bin/ysh theta/empty-convergence/render --preview
+      - name: Check the depicted mathematics and reject altered geometry
+        env:
+          ITHON_CHECK_RECEIPT: ${{ runner.temp }}/theta-empty-checked.jsonl
+        shell: sh
+        run: >-
+          .grease/source/bin/ysh -c
+          'exec ithon theta/empty-convergence/verify.pi
+          --frames theta/empty-convergence/media/frames-preview
+          --video theta/empty-convergence/media/theta-empty-convergence-preview.mp4
+          --mutations'
+      - name: Save the preview and checked execution receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: theta-empty-convergence-review
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            theta/empty-convergence/media/theta-empty-convergence-preview.mp4
+            ${{ runner.temp }}/theta-empty-checked.jsonl
+            ${{ runner.temp }}/theta-empty-source-revisions.txt
+            ${{ runner.temp }}/theta-empty-grease-version.txt
+            ${{ runner.temp }}/theta-empty-ffmpeg-version.txt
