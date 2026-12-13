@@ -83,9 +83,11 @@ jobs:
         env:
           ITHON_CHECK_RECEIPT: ${{ runner.temp }}/theta-empty-checked.jsonl
         shell: sh
+        # Grease's dev launcher exports its Python 2 module path. Remove that
+        # child-only path before invoking Ithon's official Python 3 host.
         run: >-
           .grease/source/bin/ysh -c
-          'exec ithon theta/empty-convergence/verify.pi
+          'exec env -u PYTHONPATH ithon theta/empty-convergence/verify.pi
           --frames theta/empty-convergence/media/frames-preview
           --video theta/empty-convergence/media/theta-empty-convergence-preview.mp4
           --mutations'

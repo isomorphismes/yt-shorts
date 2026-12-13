@@ -2,7 +2,7 @@ field	value
 status	PASS
 scope	local checked-Ithon render and independent geometry/pixel verification
 base_commit	4c4bd909e234a98378a67066a64f8e30b71fae07
-checked_at_utc	2026-12-13T13:51:49.497306+00:00
+checked_at_utc	2026-12-13T13:59:17.898881+00:00
 target	Linux x86_64; Debian 13 disposable container
 ithon_commit	74ab6d6044b07b76a910978437a34a6b5ac6acda
 ithon_execution	official checked host frontend; native Ithon runtime not built
@@ -23,10 +23,10 @@ visual_review	decoded frames at 1,5,9,12,16,23 seconds and full-size review coda
 lecture_board_audio	NOT_FRESHLY_INSPECTED; playback/transcript access blocked
 source_derivation	checked against corrected pinned notes and independently derived
 full_resolution_render	NOT_RUN
-hosted_workflow	NOT_RUN at time of local acceptance
+hosted_workflow	Corrected handoff not yet run remotely at this local acceptance time
 youtube_publication	NOT_RUN
 sha256 scene.pi	217ec915d63015200a6d370a3b792080deeab6fb5ef8a40f4bff1c6c00dd8430
-sha256 render	5a159a22a31e395a4fcbcb1d975f5db0ecd8803ae796b27c65d7c624813bee54
+sha256 render	7107edcf3b68cdae3a19e2117b3dc7f76bfae2625d096670b5e13f796d0ce1d5
 sha256 verify.pi	d9992bbd5090c6f8b6ddf6ac0dd2edd3e16cc399554b0a6a1a76ba262ccbbbac
 sha256 theta-empty-convergence-preview.mp4	63ae9ba2f67d42c1d1077ba9173bcb868d2cd10dd5760a963ef5a84851a59e89
 sha256 verification.txt	9afa22d95224b8ca0d713a7e15c01d24205a528434ea29152e9f31d1a892b840
@@ -35,3 +35,6 @@ checked_source scene.pi	PASS; exact source SHA-256 matched official receipt
 receipt scene.pi lowered_sha256	e4bc360db1247cb14c38a2271e09db97fc280a8f49eaf4bb5b7147c6ff5604e3
 checked_source verify.pi	PASS; exact source SHA-256 matched official receipt
 receipt verify.pi lowered_sha256	ce95ac9021af728fb2be1c4c4f516ba8aba61cc3169f898742310e192de64022
+prior_hosted_attempt	49118045544 at c00daf0e7327e90b5a0a9c62dff275d6ef045f64; Ithon startup failed because Grease Python 2 vendor/typing.py shadowed Python 3 typing
+runtime_pollution_regression	Direct Ithon with legacy vendor PYTHONPATH failed with basestring NameError; child-isolated Grease render and full verifier passed under the same inherited path
+rerender_identity	Preview SHA-256 unchanged after child-environment isolation

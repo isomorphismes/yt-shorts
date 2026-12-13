@@ -80,6 +80,11 @@ Use the actual Grease/YSH executable and place checked Ithon and FFmpeg on
 `PATH`. The renderer resolves its own directory, so the launch directory is
 irrelevant. Replace `/absolute/yt-shorts` below with the verified checkout path.
 
+Grease's development launcher exports a Python 2 module path. The render
+entrypoint clears that inherited `PYTHONPATH` only for the Ithon child, so it
+cannot shadow the checked host frontend's standard library. The workflow's
+verifier invocation applies the same separation.
+
 ```text
 ysh /absolute/yt-shorts/theta/empty-convergence/render --preview
 ```

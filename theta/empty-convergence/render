@@ -15,4 +15,6 @@ for program in ithon ffmpeg; do
   fi
 done
 
-exec ithon scene.pi "$@"
+# Grease's source runtime exports its Python 2 vendor path.  Ithon's checked
+# host frontend uses Python 3; that unrelated path must not reach the child.
+exec env -u PYTHONPATH ithon scene.pi "$@"
