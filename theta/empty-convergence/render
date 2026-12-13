@@ -1,0 +1,20 @@
+#!/usr/bin/env ysh
+
+# Same Grease -> checked Ithon -> SVG -> FFmpeg path as the first theta Short.
+set -o errexit
+set -o nounset
+set -o pipefail
+
+SCRIPT_DIR=$(dirname -- "$0")
+cd -- "$SCRIPT_DIR"
+
+for program in ithon ffmpeg; do
+  if ! command -v "$program" >/dev/null 2>&1; then
+    printf '\033[31mFAIL\033[0m render: required program missing: %s\n' "$program" >&2
+    exit 127
+  fi
+done
+
+# Grease's source runtime exports its Python 2 vendor path.  Ithon's checked
+# host frontend uses Python 3; that unrelated path must not reach the child.
+exec env -u PYTHONPATH ithon scene.pi "$@"

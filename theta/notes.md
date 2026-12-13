@@ -201,3 +201,8 @@ The previous notes included several ideas that are standard theta-function topic
 Do not turn these into miniature lectures. A Short should take one source-raised question or one missing picture, show the mathematical object moving, freeze at the decisive feature, answer the question, and stop.
 
 The first render to try should probably be the convergence-range picture or the `θ(ix)` asymptotics, because both can be checked directly against the lecture and do not require inventing an extra story around the mathematics.
+
+## Implemented Shorts
+
+- [Mellin scaling](mellin-scaling/README.md) depicts the positive-index Gaussian compression.
+- [Empty convergence region](empty-convergence/README.md) depicts both theta asymptotes and the incompatible endpoint conditions, with independent SVG and decoded-video checks. Its final card distinguishes the original, zero-mode-subtracted, and regularized expressions; the detailed derivation and source-access boundary are recorded with that episode.
