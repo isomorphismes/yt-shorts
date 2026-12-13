@@ -16,15 +16,38 @@ permissions:
 jobs:
   finished-video:
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Check out the independent curve measurement
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: isomorphisms/ai-ci
+          ref: effcec57a016424baee9e27e659e1a24b12c62ec
+          path: _aici
+          persist-credentials: false
+      - name: Check out checked Ithon
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: dilapidated-shed/ithon
+          ref: 74ab6d6044b07b76a910978437a34a6b5ac6acda
+          path: _ithon
+          persist-credentials: false
       - name: Install FFmpeg probes
         shell: sh
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ffmpeg
       - name: Verify the committed review render
-        uses: isomorphisms/ai-ci/video@1ecde1ff3bcea2de371e9198ef49aad8d1f91315
+        uses: isomorphisms/ai-ci/video@3fba9b5c742377e82ba95d14a5e1181a3d0ac0fe
         with:
           contract: theta/mellin-scaling/video.contract.tsv
           root: theta/mellin-scaling
+      - name: Measure curve and bracket in the submitted MP4
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          ITHON_CHECK_RECEIPT: ${{ runner.temp }}/mellin-checked.jsonl
+        run: _ithon/ithon _aici/video/mellin.pi theta/mellin-scaling/theta-mellin-scaling-preview.mp4

@@ -45,6 +45,14 @@ contracts are deliberately specific to this episode: the graph compresses from
 and the `u = 9x` substitution appears afterward. The selected times, rectangles,
 and MAE thresholds live here; they are not general rules for motion or pacing.
 
+The [independent curve check](https://github.com/isomorphisms/ai-ci/blob/effcec57a016424baee9e27e659e1a24b12c62ec/video/mellin.md)
+measures the decoded preview at six heights. At half height the horizontal
+offset should shrink from about 85 to 9 pixels. The gold width bracket
+should shrink from about 384 to 43 pixels. The check compares the curve and
+the bracket through all 30 frames of the hold. A plot that stops at the
+earlier fourfold compression while the label says 1/9 fails this comparison.
+This test is specific to the preview layout and palette.
+
 The muted pink, gold, green, cyan, and violet are phase samples from the HCL constants in the renderer-independent coloring core of [`isomorphisms/wegert`](https://github.com/isomorphisms/wegert), pinned here to commit `6452974f7fdb63a933c849d068d10f2d87fbefe5`. They are used as a semantic palette, not as a claim that a positive real Gaussian has several complex phases.
 
 ## Source and credit

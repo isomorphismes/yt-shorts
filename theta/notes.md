@@ -76,9 +76,26 @@ Borcherds defines the completed zeta function
 
 `ζ*(s) = Γ(s/2) π^{-s/2} ζ(s)`
 
-and formally writes a half-integral of `θ(ix) x^{s/2-1}`. For each nonzero integer `n`, integrating the term `exp(-π n²x)` gives the common gamma/pi factor times `n^{-s}`. Summing those contributions produces `ζ*(s)`.
+and formally puts a factor of `1/2` in front of the integral of `θ(ix) x^{s/2-1}` over the positive real axis. Keep that formal step distinct from the convergent calculation below.
 
-**Missing picture:** expand `θ(ix)` into its Gaussian terms and send one term at a time through an “integrate against `x^{s/2-1}`” operation. Show the output label `n^{-s}` (with the common factor outside). Then collect the outputs into the zeta sum.
+**Calculation for the editor.** For each nonzero integer `n`, substitute `u = n²x`. For `Re(s) > 0` the individual integral is
+
+$$
+\int_0^\infty e^{-\pi n^2 x}x^{s/2-1}\,dx
+ = |n|^{-s}\,\pi^{-s/2}\,\Gamma(s/2).
+$$
+
+The terms for `n` and `−n` are identical. Pair them and the factor of two cancels the initial half. The zero mode contributes the constant `1` to theta. Removing it gives an ordinary convergent identity for `Re(s) > 1`,
+
+$$
+\frac12\int_0^\infty (\theta(ix)-1)x^{s/2-1}\,dx
+=\pi^{-s/2}\Gamma(s/2)\sum_{n=1}^\infty n^{-s}
+=\zeta^*(s).
+$$
+
+The endpoint problem at 12:41 concerns the full sum with the zero mode still present.
+
+**Proposed picture.** Superimpose the curves for `+3` and `−3`. Show how the doubling cancels the initial half, then work with the positive representative. At `s = 2`, compare `n = 3` with `n = 1`. The peak stays fixed as the width and area shrink ninefold. With the common gamma and pi factors outside, collect one `n^{-s}` per positive index.
 
 This would make the lecturer's phrase “more or less the usual integral for the gamma function with a change of variable” visible instead of requiring the viewer to perform that change of variable mentally.
 
@@ -119,7 +136,7 @@ In particular, the lecture does **not** discuss gluing a fundamental parallelogr
 | [3:12–3:43](https://www.youtube.com/watch?v=9xQd9Ab8iNg&t=192s) | `τ ↦ τ+2` invariance and failure of simple `τ ↦ τ+1` invariance | Compare the same theta sum after the two translations |
 | [3:43–6:23](https://www.youtube.com/watch?v=9xQd9Ab8iNg&t=223s) | Poisson summation and a Gaussian Fourier transform | Gaussian / reciprocal-Gaussian lattice-sum animation |
 | [6:23–9:29](https://www.youtube.com/watch?v=9xQd9Ab8iNg&t=383s) | Specific modular transformations, `Γ(2)`, index-3 theta subgroup | Optional upper-half-plane / coset picture |
-| [9:29–12:41](https://www.youtube.com/watch?v=9xQd9Ab8iNg&t=569s) | Completed zeta and the formal theta Mellin integral | Term-by-term Gaussian integral becoming `n^{-s}` |
+| [9:29–12:41](https://www.youtube.com/watch?v=9xQd9Ab8iNg&t=569s) | Completed zeta and the formal theta Mellin integral | Pair opposite indices, then collect `n^{-s}` for positive `n` |
 | [12:41–15:18](https://www.youtube.com/watch?v=9xQd9Ab8iNg&t=761s) | Large- and small-`x` convergence tests | Two shaded `Re(s)` ranges with empty intersection |
 | [13:11–14:47](https://www.youtube.com/watch?v=9xQd9Ab8iNg&t=791s) | `θ(ix)≈1` at infinity and `θ(ix)≈x^{-1/2}` at zero | One plot with both asymptotic regimes |
 | [15:18–17:25](https://www.youtube.com/watch?v=9xQd9Ab8iNg&t=918s) | General regularization by subtracting asymptotic terms | Subtract-the-bad-tail animation |
