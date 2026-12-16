@@ -1,7 +1,7 @@
 # Car projection at a fixed 55 mph
 
 First production Short from the car/road-angle research note now kept in Walnut & Burgundy:
-https://github.com/walnut-burgundy/alphabet-of-mathematics/blob/master/research/trigonometry/cars-at-road-angles.md
+https://github.com/walnut-burgundy/alphabet-of-mathematics/blob/alphabet-of-mathematics/research/trigonometry/cars-at-road-angles.md
 
 ## Mathematical contract
 

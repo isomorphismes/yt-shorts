@@ -23,7 +23,7 @@ on:
       source_ref:
         description: Branch, tag, or commit containing the rendered MP4
         required: true
-        default: main
+        default: yt-shorts
         type: string
       video_path:
         description: Repository-relative path to rendered MP4
