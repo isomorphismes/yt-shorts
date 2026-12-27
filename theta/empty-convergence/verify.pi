@@ -1,0 +1,441 @@
+"""Independent measurements of the empty-convergence Short.
+
+This checker never imports the scene or uses its numerical helpers.  It reads
+the SVG geometry, evaluates a separate two-sided Gaussian sum, and decodes the
+delivered preview.  Text nodes are not acceptance witnesses.  Negative controls
+alter geometry/pixels while retaining captions; their expected failures guard
+against a verifier that merely recognizes a correct sentence.
+
+Scope: the authored 1080x1920 layout and its 540x960, 15 fps review encoding.
+"""
+
+from argparse import ArgumentParser
+from builtins import AssertionError, abs, bytearray, list, round
+from copy import deepcopy
+from math import exp, log10, pi
+from pathlib import Path
+from re import findall
+from subprocess import PIPE, Popen, run
+from tempfile import TemporaryDirectory
+from xml.etree import ElementTree
+import sys
+
+
+WIDTH ∈ int ← 540
+HEIGHT ∈ int ← 960
+FPS ∈ int ← 15
+FRAMES ∈ int ← 405
+FIRST_HOLD ∈ int ← 210
+LAST_HOLD ∈ int ← 285
+PHASE_FRAMES ∈ list[int] ← [15, 75, 135, 180]
+FRAME_BYTES ∈ int ← WIDTH * HEIGHT * 3
+PI ∈ float ← float(pi)
+CYAN ∈ list[int] ← [85, 179, 195]
+GOLD ∈ list[int] ← [191, 162, 110]
+VIOLET ∈ list[int] ← [197, 150, 207]
+BACKGROUND ∈ list[int] ← [17, 19, 26]
+NS ∈ str ← "{http://www.w3.org/2000/svg}"
+
+
+def require(ok ∈ bool, code ∈ str, detail ∈ str) → None:
+    if not ok:
+        raise AssertionError(code + ": " + detail)
+
+
+def near(actual ∈ float, expected ∈ float, tolerance ∈ float, code ∈ str) → None:
+    difference ∈ float ← abs(actual - expected)
+    require(difference <= tolerance, code,
+            "expected {:.6g}; measured {:.6g}".format(expected, actual))
+
+
+def theta_direct(x ∈ float) → float:
+    # Independent, deliberately unaccelerated two-sided sum.  At x >= .01,
+    # the omitted |n|>100 tail is far below double-precision rounding.
+    total ∈ float ← 0.0
+    for n in range(-100, 101):
+        term ∈ float ← exp(-PI * n * n * x)
+        total ← total + term
+    return total
+
+
+def graph_y(value ∈ float) → float:
+    logarithm ∈ float ← log10(value)
+    return 850.0 - (logarithm + 0.15) / 1.3 * 440.0
+
+
+def elements(root ∈ object) → dict[str, object]:
+    result ∈ dict[str, object] ← {}
+    nodes ∈ list[object] ← list(root.iter())
+    for node in nodes:
+        identifier ∈ str ← node.get("id", "")
+        if identifier:
+            require(not result.__contains__(identifier), "svg-duplicate-id", identifier)
+            result[identifier] ← node
+    return result
+
+
+def number(node ∈ object, name ∈ str) → float:
+    return float(node.get(name))
+
+
+def path_points(node ∈ object) → list[list[float]]:
+    data ∈ str ← node.get("d", "")
+    matches ∈ list[tuple[str, str]] ← findall(r"[ML]\s*(-?[0-9.]+),\s*(-?[0-9.]+)", data)
+    points ∈ list[list[float]] ← []
+    for match in matches:
+        points.append([float(match[0]), float(match[1])])
+    return points
+
+
+def check_svg_curve(objects ∈ dict[str, object]) → None:
+    curve ∈ object ← objects["theta-curve"]
+    points ∈ list[list[float]] ← path_points(curve)
+    require(len(points) == 241, "theta-samples", "expected the full 241-point path")
+    for index in range(241):
+        u ∈ float ← -2.0 + 4.0 * index / 240.0
+        expected_y ∈ float ← graph_y(theta_direct(10.0 ** u))
+        near(points[index][0], 140.0 + 800.0 * index / 240.0, 0.11, "theta-x")
+        near(points[index][1], expected_y, 0.11, "theta-value")
+
+
+def check_svg(root ∈ object) → None:
+    objects ∈ dict[str, object] ← elements(root)
+    check_svg_curve(objects)
+    infinity ∈ list[list[float]] ← path_points(objects["asymptote-infinity"])
+    zero ∈ list[list[float]] ← path_points(objects["asymptote-zero"])
+    require(len(infinity) >= 2 and len(zero) >= 2, "asymptote-samples", "missing guides")
+    for point in infinity:
+        near(point[1], graph_y(1.0), 0.11, "infinity-asymptote")
+    for point in zero:
+        u ∈ float ← (point[0] - 140.0) / 800.0 * 4.0 - 2.0
+        near(point[1], graph_y(10.0 ** (-u / 2.0)), 0.11, "zero-asymptote")
+    near(infinity[0][0], 540.0, 0.11, "infinity-guide-domain")
+    near(infinity[len(infinity) - 1][0], 940.0, 0.11, "infinity-guide-domain")
+    near(zero[0][0], 140.0, 0.11, "zero-guide-domain")
+    near(zero[len(zero) - 1][0], 540.0, 0.11, "zero-guide-domain")
+
+    # For theta ~ x^beta, the power in the Mellin integrand is
+    # beta + sigma/2 - 1.  The infinity boundary is sigma=-2*0;
+    # the zero boundary is sigma=-2*(-1/2).  Check the *drawn* thresholds.
+    left ∈ object ← objects["infinity-range"]
+    right ∈ object ← objects["zero-range"]
+    near(number(left, "x"), 140.0, 0.11, "infinity-ray")
+    near(number(left, "width"), 320.0, 0.11, "infinity-threshold")
+    near(number(left, "y"), 1140.0, 0.11, "infinity-row")
+    near(number(left, "height"), 40.0, 0.11, "infinity-row")
+    near(number(right, "x"), 620.0, 0.11, "zero-threshold")
+    near(number(right, "width"), 320.0, 0.11, "zero-ray")
+    near(number(right, "y"), 1340.0, 0.11, "zero-row")
+    near(number(right, "height"), 40.0, 0.11, "zero-row")
+    near(number(left, "fill-opacity"), 0.38, 0.001, "infinity-visible")
+    near(number(right, "fill-opacity"), 0.38, 0.001, "zero-visible")
+    left_fill ∈ str ← left.get("fill", "").upper()
+    right_fill ∈ str ← right.get("fill", "").upper()
+    require(left_fill == "#BFA26E", "infinity-palette", left_fill)
+    require(right_fill == "#C596CF", "zero-palette", right_fill)
+    endpoints ∈ list[str] ← ["infinity-open", "zero-open"]
+    expected_x ∈ list[float] ← [460.0, 620.0]
+    endpoint_y ∈ list[float] ← [1160.0, 1360.0]
+    for index in range(2):
+        circle ∈ object ← objects[endpoints[index]]
+        near(number(circle, "cx"), expected_x[index], 0.11, "open-threshold")
+        near(number(circle, "cy"), endpoint_y[index], 0.11, "open-threshold")
+        near(number(circle, "r"), 10.0, 0.11, "open-endpoint-size")
+        fill ∈ str ← circle.get("fill", "").upper()
+        require(fill == "#11131A", "open-endpoint", endpoints[index])
+    require(number(left, "x") + number(left, "width") < number(right, "x"),
+            "empty-intersection", "the shaded rays overlap")
+
+
+def expect_presence(objects ∈ dict[str, object], names ∈ list[str], expected ∈ bool) → None:
+    for name in names:
+        present ∈ bool ← objects.__contains__(name)
+        require(present == expected, "phase-presence", name)
+
+
+def joint_axis_present(root ∈ object) → bool:
+    nodes ∈ list[object] ← list(root.iter())
+    for node in nodes:
+        tag ∈ str ← node.tag
+        if tag == NS + "line":
+            x1 ∈ float ← number(node, "x1")
+            x2 ∈ float ← number(node, "x2")
+            y1 ∈ float ← number(node, "y1")
+            y2 ∈ float ← number(node, "y2")
+            if x1 == 140.0 and x2 == 940.0 and y1 == 1530.0 and y2 == 1530.0:
+                return True
+    return False
+
+
+def check_svg_stage(root ∈ object, frame_index ∈ int) → None:
+    objects ∈ dict[str, object] ← elements(root)
+    check_svg_curve(objects)
+    second ∈ float ← frame_index / FPS
+    expect_presence(objects, ["asymptote-infinity", "infinity-range", "infinity-open"], second >= 3.0)
+    expect_presence(objects, ["asymptote-zero", "zero-range", "zero-open"], second >= 7.0)
+    require(joint_axis_present(root) == (second >= 11.0), "phase-common-axis", str(frame_index))
+    if second >= 7.0:
+        check_svg(root)
+    elif second >= 3.0:
+        infinity ∈ list[list[float]] ← path_points(objects["asymptote-infinity"])
+        require(len(infinity) >= 2, "asymptote-samples", "missing infinity guide")
+        for point in infinity:
+            near(point[1], graph_y(1.0), 0.11, "infinity-asymptote")
+        near(infinity[0][0], 540.0, 0.11, "infinity-guide-domain")
+        near(infinity[len(infinity) - 1][0], 940.0, 0.11, "infinity-guide-domain")
+        ray ∈ object ← objects["infinity-range"]
+        near(number(ray, "x"), 140.0, 0.11, "infinity-ray")
+        near(number(ray, "width"), 320.0, 0.11, "infinity-threshold")
+        near(number(ray, "y"), 1140.0, 0.11, "infinity-row")
+        near(number(ray, "height"), 40.0, 0.11, "infinity-row")
+        circle ∈ object ← objects["infinity-open"]
+        near(number(circle, "cx"), 460.0, 0.11, "open-threshold")
+        near(number(circle, "cy"), 1160.0, 0.11, "open-threshold")
+        near(number(circle, "r"), 10.0, 0.11, "open-endpoint-size")
+        fill ∈ str ← circle.get("fill", "").upper()
+        require(fill == "#11131A", "open-endpoint", "infinity-open")
+
+
+def distance(rgb ∈ list[int], target ∈ list[int]) → int:
+    result ∈ int ← 0
+    for index in range(3):
+        difference ∈ int ← abs(rgb[index] - target[index])
+        result ← result + difference
+    return result
+
+
+def pixel(frame ∈ bytes, x ∈ int, y ∈ int) → list[int]:
+    offset ∈ int ← (y * WIDTH + x) * 3
+    return [frame[offset], frame[offset + 1], frame[offset + 2]]
+
+
+def closest(frame ∈ bytes, x ∈ int, y ∈ int, radius ∈ int, target ∈ list[int]) → int:
+    best ∈ int ← 765
+    for dy in range(-radius, radius + 1):
+        for dx in range(-radius, radius + 1):
+            value ∈ int ← distance(pixel(frame, x + dx, y + dy), target)
+            if value < best:
+                best ← value
+    return best
+
+
+def check_pixels(frame ∈ bytes, frame_index ∈ int) → None:
+    require(len(frame) == FRAME_BYTES, "decoded-frame-size", str(frame_index))
+    second ∈ float ← frame_index / FPS
+    # 73 independent curve measurements per frame.  A correct caption cannot
+    # compensate for a changed theta path.  Avoid the extreme plot edges.
+    for index in range(73):
+        u ∈ float ← -1.8 + 3.6 * index / 72.0
+        x ∈ int ← round((140.0 + (u + 2.0) / 4.0 * 800.0) / 2.0)
+        y ∈ int ← round(graph_y(theta_direct(10.0 ** u)) / 2.0)
+        error ∈ int ← closest(frame, x, y, 2, CYAN)
+        # Thin dashed asymptotes over the wider cyan curve, followed by 4:2:0
+        # chroma sampling, mix colors at some plateau samples. The accepted
+        # L1 distance remains below gold (208), violet (153), or background.
+        require(error <= 95, "pixel-theta", "frame {}, log10(x)={:.3g}, color error {}".format(frame_index, u, error))
+
+    sigma_samples ∈ list[float] ← [-1.75, -1.25, -0.75, -0.25, 0.25, 0.50, 0.75, 1.25, 1.75, 2.25, 2.75]
+    for sigma in sigma_samples:
+        px ∈ int ← round((140.0 + (sigma + 2.0) / 5.0 * 800.0) / 2.0)
+        infinity_error ∈ int ← closest(frame, px, 580, 1, GOLD)
+        zero_error ∈ int ← closest(frame, px, 680, 1, VIOLET)
+        if second >= 3.0 and sigma < 0.0:
+            require(infinity_error <= 65, "pixel-infinity-ray", "frame {}, sigma {}".format(frame_index, sigma))
+        else:
+            require(infinity_error > 120, "pixel-infinity-forbidden", "frame {}, sigma {}".format(frame_index, sigma))
+        if second >= 7.0 and sigma > 1.0:
+            require(zero_error <= 65, "pixel-zero-ray", "frame {}, sigma {}".format(frame_index, sigma))
+        else:
+            require(zero_error > 120, "pixel-zero-forbidden", "frame {}, sigma {}".format(frame_index, sigma))
+        # The actual intersection row must contain no allowed colored ray.
+        joint_gold ∈ int ← closest(frame, px, 765, 1, GOLD)
+        joint_violet ∈ int ← closest(frame, px, 765, 1, VIOLET)
+        require(joint_gold > 120 and joint_violet > 120,
+                "pixel-empty-intersection", "frame {}, sigma {}".format(frame_index, sigma))
+
+    centers ∈ list[list[int]] ← [[230, 580], [310, 680]]
+    for center in centers:
+        error ∈ int ← distance(pixel(frame, center[0], center[1]), BACKGROUND)
+        require(error <= 45, "pixel-open-endpoint", "frame {}, x={}, error {}".format(frame_index, center[0], error))
+
+
+def check_video(path ∈ str) → bytes:
+    probe ∈ object ← run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                         "-show_entries", "stream=width,height,r_frame_rate,nb_frames,pix_fmt,codec_name",
+                         "-of", "default=noprint_wrappers=1", path], check=True, capture_output=True, text=True)
+    metadata ∈ str ← probe.stdout
+    for item in ["width=540", "height=960", "r_frame_rate=15/1", "nb_frames=405", "pix_fmt=yuv420p", "codec_name=h264"]:
+        position ∈ int ← metadata.find(item)
+        require(position >= 0, "video-format", "missing " + item)
+    process ∈ object ← Popen(["ffmpeg", "-v", "error", "-i", path, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=PIPE, stderr=PIPE)
+    reference ∈ bytes ← b""
+    for index in range(FRAMES):
+        frame ∈ bytes ← process.stdout.read(FRAME_BYTES)
+        require(len(frame) == FRAME_BYTES, "video-frame-count", str(index))
+        phase_frame ∈ bool ← PHASE_FRAMES.__contains__(index)
+        if phase_frame:
+            check_pixels(frame, index)
+        if FIRST_HOLD <= index and index < LAST_HOLD:
+            check_pixels(frame, index)
+            if index == FIRST_HOLD:
+                reference ← frame
+    surplus ∈ bytes ← process.stdout.read(1)
+    stderr ∈ bytes ← process.stderr.read()
+    status ∈ int ← process.wait()
+    require(len(surplus) == 0 and status == 0, "video-decode", stderr.decode("utf-8", errors="replace"))
+    print("PASS decoded-preview: phases at 1,5,9,12s and all {} original hold frames; 73 theta samples per frame; rays, gap, open endpoints".format(LAST_HOLD - FIRST_HOLD))
+    return reference
+
+
+def expect_svg_failure(root ∈ object, expected ∈ str, name ∈ str) → None:
+    try:
+        check_svg(root)
+    except AssertionError as error:
+        message ∈ str ← str(error)
+        require(message.startswith(expected + ":"), "mutation-wrong-failure", name + " -> " + message)
+        print("PASS rejected " + name + ": " + expected)
+        return
+    raise AssertionError("mutation-survived: " + name)
+
+
+def check_mutations(root ∈ object, intro ∈ object, reference ∈ bytes, temporary ∈ str) → None:
+    changed ∈ object ← deepcopy(root)
+    objects ∈ dict[str, object] ← elements(changed)
+    points ∈ list[list[float]] ← path_points(objects["theta-curve"])
+    path ∈ str ← ""
+    for index in range(len(points)):
+        point ∈ list[float] ← points[index]
+        command ∈ str ← "M" if index == 0 else "L"
+        y ∈ float ← point[1] + (60.0 if index < 120 else 0.0)
+        part ∈ str ← "{}{:.1f},{:.1f} ".format(command, point[0], y)
+        path ← path + part
+    objects["theta-curve"].set("d", path)
+    expect_svg_failure(changed, "theta-value", "small-end theta scale changed; captions unchanged")
+
+    changed ← deepcopy(intro)
+    objects ← elements(changed)
+    objects["theta-curve"].set("d", path)
+    try:
+        check_svg_stage(changed, 15)
+    except AssertionError as error:
+        message ∈ str ← str(error)
+        require(message.startswith("theta-value:"), "mutation-wrong-failure", message)
+        print("PASS rejected early-phase wrong theta curve; captions unchanged: theta-value")
+    else:
+        raise AssertionError("mutation-survived: early-phase wrong theta curve")
+
+    changed ← deepcopy(root)
+    objects ← elements(changed)
+    objects["asymptote-zero"].set("d", "M140,{:.1f} L540,{:.1f}".format(graph_y(1.0), graph_y(1.0)))
+    expect_svg_failure(changed, "zero-asymptote", "small-end guide flattened; captions unchanged")
+    changed ← deepcopy(root)
+    objects ← elements(changed)
+    objects["infinity-range"].set("x", "460")
+    expect_svg_failure(changed, "infinity-ray", "infinity ray reversed; captions unchanged")
+    changed ← deepcopy(root)
+    objects ← elements(changed)
+    objects["infinity-range"].set("width", "480")
+    expect_svg_failure(changed, "infinity-threshold", "infinity threshold shifted to one")
+    changed ← deepcopy(root)
+    objects ← elements(changed)
+    objects["zero-range"].set("x", "460")
+    expect_svg_failure(changed, "zero-threshold", "zero threshold shifted to zero")
+    changed ← deepcopy(root)
+    objects ← elements(changed)
+    objects["zero-open"].set("fill", "#C596CF")
+    expect_svg_failure(changed, "open-endpoint", "strict zero endpoint falsely included")
+
+    # A genuine media negative: change ONLY a solid interior segment of the
+    # zero-end ray.  All captions and every other pixel are retained. Encode a
+    # 75-frame hold, first with one damaged frame, then a persistent defect.
+    altered ∈ object ← bytearray(reference)
+    for py in range(674, 687):
+        for px in range(325, 339):
+            offset ∈ int ← (py * WIDTH + px) * 3
+            for channel in range(3):
+                altered.__setitem__(offset + channel, BACKGROUND[channel])
+    bad ∈ bytes ← bytes(altered)
+    positive ∈ str ← str(Path(temporary).joinpath("positive-lossless.mkv"))
+    single ∈ str ← str(Path(temporary).joinpath("one-bad-hold-frame.mkv"))
+    persistent ∈ str ← str(Path(temporary).joinpath("wrong-whole-hold.mkv"))
+    encode_control(positive, reference, reference, -1)
+    verify_control(positive, "", "lossless positive control")
+    encode_control(single, reference, bad, 37)
+    verify_control(single, "pixel-zero-ray", "one damaged interior hold frame")
+    encode_control(persistent, bad, bad, -1)
+    verify_control(persistent, "pixel-zero-ray", "ray damaged throughout hold")
+
+
+def encode_control(path ∈ str, ordinary ∈ bytes, bad ∈ bytes, bad_index ∈ int) → None:
+    process ∈ object ← Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                             "-s", "540x960", "-r", "15", "-i", "-", "-an", "-c:v", "ffv1", path], stdin=PIPE, stderr=PIPE)
+    for index in range(LAST_HOLD - FIRST_HOLD):
+        process.stdin.write(bad if index == bad_index else ordinary)
+    process.stdin.close()
+    errors ∈ bytes ← process.stderr.read()
+    status ∈ int ← process.wait()
+    require(status == 0, "mutation-encode", errors.decode("utf-8", errors="replace"))
+
+
+def verify_control(path ∈ str, expected ∈ str, name ∈ str) → None:
+    process ∈ object ← Popen(["ffmpeg", "-v", "error", "-i", path, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=PIPE, stderr=PIPE)
+    failure ∈ str ← ""
+    for index in range(LAST_HOLD - FIRST_HOLD):
+        frame ∈ bytes ← process.stdout.read(FRAME_BYTES)
+        require(len(frame) == FRAME_BYTES, "control-frame-count", name)
+        try:
+            check_pixels(frame, index + FIRST_HOLD)
+        except AssertionError as error:
+            if failure == "":
+                failure ← str(error)
+    surplus ∈ bytes ← process.stdout.read(1)
+    errors ∈ bytes ← process.stderr.read()
+    status ∈ int ← process.wait()
+    require(status == 0 and len(surplus) == 0, "control-decode", errors.decode("utf-8", errors="replace"))
+    if expected == "":
+        require(failure == "", "positive-control", failure)
+    else:
+        require(failure.startswith(expected + ":"), "media-mutation", name + " -> " + failure)
+    print("PASS " + name + (": " + expected if expected != "" else ""))
+
+
+def main() → None:
+    parser ∈ object ← ArgumentParser(description="Independent SVG and encoded-pixel verification of the empty-convergence Short")
+    parser.add_argument("--frames", required=True, help="SVG frame directory from the actual Ithon scene")
+    parser.add_argument("--video", required=True, help="encoded 540x960/15fps preview")
+    parser.add_argument("--mutations", action="store_true", help="exercise deliberately false geometry and media")
+    arguments ∈ object ← parser.parse_args()
+    directory ∈ object ← Path(arguments.frames)
+    candidates ∈ list[object] ← list(directory.glob("frame-*.svg"))
+    require(len(candidates) == FRAMES, "svg-frame-count", "expected {}; found {}".format(FRAMES, len(candidates)))
+    first ∈ object ← None
+    intro ∈ object ← None
+    for phase_index in PHASE_FRAMES:
+        phase_path ∈ object ← directory.joinpath("frame-{:04d}.svg".format(phase_index))
+        present ∈ bool ← phase_path.is_file()
+        require(present, "svg-phase-missing", str(phase_path))
+        phase_document ∈ str ← phase_path.read_text(encoding="utf-8")
+        phase_root ∈ object ← ElementTree.fromstring(phase_document)
+        check_svg_stage(phase_root, phase_index)
+        if phase_index == 15:
+            intro ← phase_root
+    print("PASS SVG phases: theta, active guides/rays, and common-axis appearance at 1,5,9,12s")
+    for index in range(FIRST_HOLD, LAST_HOLD):
+        path ∈ object ← directory.joinpath("frame-{:04d}.svg".format(index))
+        document ∈ str ← path.read_text(encoding="utf-8")
+        root ∈ object ← ElementTree.fromstring(document)
+        check_svg(root)
+        if index == FIRST_HOLD:
+            first ← root
+    print("PASS SVG mathematics: all {} hold frames; direct theta sum, both asymptotes, strict rays".format(LAST_HOLD - FIRST_HOLD))
+    video ∈ str ← arguments.video
+    reference ∈ bytes ← check_video(video)
+    mutations ∈ bool ← arguments.mutations
+    if mutations:
+        with TemporaryDirectory(prefix="theta-convergence-controls-") as temporary:
+            check_mutations(first, intro, reference, str(temporary))
+    print("PASS empty-convergence depiction")
+
+
+if __name__ == "__main__":
+    main()

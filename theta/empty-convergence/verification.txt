@@ -1,0 +1,14 @@
+PASS SVG phases: theta, active guides/rays, and common-axis appearance at 1,5,9,12s
+PASS SVG mathematics: all 75 hold frames; direct theta sum, both asymptotes, strict rays
+PASS decoded-preview: phases at 1,5,9,12s and all 75 original hold frames; 73 theta samples per frame; rays, gap, open endpoints
+PASS rejected small-end theta scale changed; captions unchanged: theta-value
+PASS rejected early-phase wrong theta curve; captions unchanged: theta-value
+PASS rejected small-end guide flattened; captions unchanged: zero-asymptote
+PASS rejected infinity ray reversed; captions unchanged: infinity-ray
+PASS rejected infinity threshold shifted to one: infinity-threshold
+PASS rejected zero threshold shifted to zero: zero-threshold
+PASS rejected strict zero endpoint falsely included: open-endpoint
+PASS lossless positive control
+PASS one damaged interior hold frame: pixel-zero-ray
+PASS ray damaged throughout hold: pixel-zero-ray
+PASS empty-convergence depiction

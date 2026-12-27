@@ -1,0 +1,40 @@
+field	value
+status	PASS
+scope	local checked-Ithon render and independent geometry/pixel verification
+base_commit	4c4bd909e234a98378a67066a64f8e30b71fae07
+checked_at_utc	2026-12-13T13:59:17.898881+00:00
+target	Linux x86_64; Debian 13 disposable container
+ithon_commit	74ab6d6044b07b76a910978437a34a6b5ac6acda
+ithon_execution	official checked host frontend; native Ithon runtime not built
+grease_version	Oils 0.37.0; Grease wrapper invoking native YSH
+grease_source_commit	5651cf97a1b5042f24f14112a7ade9a1518eb0bc
+grease_binary_sha256	7e31cd05b7a9d8fb2a4a9e003a7f3fcb0159138506d17f0fb28da8cbe22aa85c
+grease_environment	ASAN_OPTIONS=detect_leaks=0; container ptrace prevents LeakSanitizer startup
+ffmpeg	ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers
+preview	540x960; 15 fps; 27 seconds; 405 frames; H.264; yuv420p; silent
+svg_frames_generated	405
+phase_frames_verified	15,75,135,180 (1,5,9,12 seconds)
+hold_frames_verified	210..284 inclusive; all 75 frames at 14 <= t < 19
+svg_theta_points_per_hold	241; independent Gaussian sum n=-100..100
+decoded_theta_points_per_hold	73; plus ranges, gap, hollow endpoints
+negative_controls	9 rejected for intended reason
+positive_controls	original preview; lossless encoded hold
+visual_review	decoded frames at 1,5,9,12,16,23 seconds and full-size review coda
+lecture_board_audio	NOT_FRESHLY_INSPECTED; playback/transcript access blocked
+source_derivation	checked against corrected pinned notes and independently derived
+full_resolution_render	NOT_RUN
+hosted_workflow	Corrected handoff not yet run remotely at this local acceptance time
+youtube_publication	NOT_RUN
+sha256 scene.pi	217ec915d63015200a6d370a3b792080deeab6fb5ef8a40f4bff1c6c00dd8430
+sha256 render	7107edcf3b68cdae3a19e2117b3dc7f76bfae2625d096670b5e13f796d0ce1d5
+sha256 verify.pi	d9992bbd5090c6f8b6ddf6ac0dd2edd3e16cc399554b0a6a1a76ba262ccbbbac
+sha256 theta-empty-convergence-preview.mp4	63ae9ba2f67d42c1d1077ba9173bcb868d2cd10dd5760a963ef5a84851a59e89
+sha256 verification.txt	9afa22d95224b8ca0d713a7e15c01d24205a528434ea29152e9f31d1a892b840
+sha256 derivation.md	77d06b85f724943d25dc4cc7e7205cc57b9a9eba7c103c64d062f8d6a6d99f80
+checked_source scene.pi	PASS; exact source SHA-256 matched official receipt
+receipt scene.pi lowered_sha256	e4bc360db1247cb14c38a2271e09db97fc280a8f49eaf4bb5b7147c6ff5604e3
+checked_source verify.pi	PASS; exact source SHA-256 matched official receipt
+receipt verify.pi lowered_sha256	ce95ac9021af728fb2be1c4c4f516ba8aba61cc3169f898742310e192de64022
+prior_hosted_attempt	49118045544 at c00daf0e7327e90b5a0a9c62dff275d6ef045f64; Ithon startup failed because Grease Python 2 vendor/typing.py shadowed Python 3 typing
+runtime_pollution_regression	Direct Ithon with legacy vendor PYTHONPATH failed with basestring NameError; child-isolated Grease render and full verifier passed under the same inherited path
+rerender_identity	Preview SHA-256 unchanged after child-environment isolation
